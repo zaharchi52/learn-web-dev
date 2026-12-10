@@ -1,14 +1,130 @@
 <!DOCTYPE html>
 <html lang="ru">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Выбор даты и времени</title>
-    <link rel="stylesheet" href="styles.css" />
-  </head>
-  <body>
-    <div class="page">
-      <!-- Перенесите вашу верстку. Удалите статичные данные. Подключите скрипт -->
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Выбор даты и времени для записи в барбершоп ЧЕРТА.">
+  <title>Выбор даты и времени — ЧЕРТА Barbershop</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="page">
+  <header class="site-header">
+    <div class="site-header__inner">
+      <a class="brand" href="#top" aria-label="ЧЕРТА — на главную">ЧЕРТА</a>
+
+      <nav class="main-nav" aria-label="Главная навигация">
+        <a class="main-nav__link" href="#top">УСЛУГИ</a>
+        <a class="main-nav__link" href="#top">ГАЛЕРЕЯ</a>
+        <a class="main-nav__link" href="#top">МАСТЕРА</a>
+        <a class="main-nav__link" href="#top">ОТЗЫВЫ</a>
+        <a class="main-nav__link" href="#contacts">КОНТАКТЫ</a>
+      </nav>
+
     </div>
-  </body>
+  </header>
+
+  <main class="booking-page" id="top">
+    <section class="booking-progress" aria-label="Этапы записи">
+      <ol class="booking-progress__steps">
+        <li class="booking-progress__step booking-progress__step--complete">
+          <span class="booking-progress__bar"></span>
+          <span class="booking-progress__name">Мастер</span>
+        </li>
+        <li class="booking-progress__step booking-progress__step--complete">
+          <span class="booking-progress__bar"></span>
+          <span class="booking-progress__name">Услуга</span>
+        </li>
+        <li class="booking-progress__step booking-progress__step--current" aria-current="step">
+          <span class="booking-progress__bar"></span>
+          <span class="booking-progress__name">Дата и время</span>
+        </li>
+        <li class="booking-progress__step">
+          <span class="booking-progress__bar"></span>
+          <span class="booking-progress__name">Контакты</span>
+        </li>
+        <li class="booking-progress__step">
+          <span class="booking-progress__bar"></span>
+          <span class="booking-progress__name">Подтверждение</span>
+        </li>
+      </ol>
+      <p class="booking-progress__caption">
+        <span class="booking-progress__caption-step">ШАГ 03 / 05</span>
+        <span class="booking-progress__caption-text">Выбор даты и времени</span>
+      </p>
+    </section>
+
+    <section class="booking-content" aria-labelledby="page-title">
+      <div class="booking-heading">
+        <p class="booking-heading__eyebrow">ВАШ ВИЗИТ В ЧЕРТА</p>
+        <h1 class="booking-heading__title" id="page-title">Выберите дату и время</h1>
+        <p class="booking-heading__description">Запланируйте визит на удобное время.</p>
+      </div>
+
+      <div class="booking-grid">
+        <section class="calendar-card" aria-labelledby="calendar-title">
+          <div class="calendar-card__header">
+            <h2 class="calendar-card__title" id="calendar-month-title">Декабрь 2026</h2>
+            <div class="calendar-card__controls" aria-label="Переключение месяца">
+              <button class="calendar-card__month-button" id="previous-month" type="button" aria-label="Предыдущий месяц">‹</button>
+              <button class="calendar-card__month-button" id="next-month" type="button" aria-label="Следующий месяц">›</button>
+            </div>
+          </div>
+
+          <div class="calendar-grid" id="calendar-grid" role="group" aria-label="Календарь"></div>
+
+          <p class="calendar-card__selected-date" aria-live="polite">
+            <svg class="calendar-card__date-icon" viewBox="0 0 20 20" aria-hidden="true">
+              <rect x="3" y="4.5" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"></rect>
+              <path d="M6.5 2.8v3.4M13.5 2.8v3.4M3.5 8h13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"></path>
+            </svg>
+            <span id="selected-date-label">Выбрана суббота, 12 декабря</span>
+          </p>
+        </section>
+
+        <aside class="time-card" aria-labelledby="time-title">
+          <div class="time-card__heading">
+            <h2 class="time-card__title" id="time-title">Свободное время</h2>
+            <p class="time-card__date" id="slots-date-label">Суббота · 12 декабря</p>
+          </div>
+
+          <div class="time-slots" id="time-slots-container" role="group" aria-label="Доступные временные слоты" aria-live="polite">
+
+          </div>
+
+          <p class="time-card__hint">
+            <span class="time-card__hint-dot" aria-hidden="true"></span>
+            Занятые слоты недоступны для выбора.
+          </p>
+        </aside>
+      </div>
+
+      <section class="booking-summary" aria-label="Сводка выбранной записи">
+        <div class="booking-summary__details">
+          <p class="booking-summary__datetime" id="booking-summary-datetime">Суббота, 12 декабря 2026 · 14:30</p>
+          <p class="booking-summary__service">Алексей Морозов · Мужская стрижка · 45 минут</p>
+        </div>
+        <button class="button button--primary booking-summary__continue" id="continue-button" type="button">
+          Продолжить
+          <svg class="button__arrow" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4 10h11M10 5l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </button>
+      </section>
+
+      <p class="booking-content__note" id="booking-status" role="status" aria-live="polite">Вы сможете проверить данные записи на следующем шаге.</p>
+    </section>
+  </main>
+
+  <footer class="site-footer" id="contacts">
+    <div class="site-footer__inner">
+      <a class="site-footer__brand" href="#top">ЧЕРТА BARBERSHOP</a>
+      <address class="site-footer__address">ул. Садовая, 15 · Москва</address>
+      <a class="site-footer__phone" href="tel:+74951234567">+7 (495) 123-45-67</a>
+    </div>
+  </footer>
+  <script src="script.js"></script>
+</body>
 </html>
