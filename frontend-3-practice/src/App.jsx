@@ -1,59 +1,211 @@
-// App — корневой компонент приложения.
-//
-// ЗАДАНИЕ
-// --------
-// Перенесите свою страницу выбора даты и времени из нативного JS
-// на React. У вас уже есть:
-//   - готовая вёрстка (HTML);
-//   - готовые стили (CSS);
-//   - рабочий код на нативном JS (валидация дат, рендер календаря,
-//     обработчики кликов, выбор слота).
-//
-// Теперь нужно то же самое сделать в React.
-//
-// ЧТО НУЖНО СДЕЛАТЬ
-// ------------------
-// 1. Разбить страницу на компоненты. Как именно — решайте сами.
-//    Обычно выделяют: шапку, подвал, календарь, сетку слотов,
-//    нижнюю панель.
-//
-// 2. Перенести вёрстку из HTML в JSX. Стили оставить как есть,
-//    просто положить их в тот же проект (например, в src/styles/
-//    или рядом с компонентами).
-//
-// 3. Заменить нативное состояние (переменные + прямые манипуляции
-//    с DOM) на useState. Какие именно данные должны жить в состоянии —
-//    подумайте сами. Скорее всего: текущий месяц, выбранный день,
-//    выбранное время, массив слотов.
-//
-// 4. Рендер календаря и слотов делать через JSX и .map(),
-//    без innerHTML и querySelector.
-//
-// 5. Обработчики кликов — через onClick прямо в JSX,
-//    без addEventListener.
-//
-// 6. Функции для работы с датами, которые вы уже написали
-//    на нативном JS (построение сетки календаря, сравнение дат,
-//    проверка «не раньше сегодня»), можно переиспользовать.
-//    Они чистые — не зависят от React. Создайте файл
-//    src/utils/date.js и перенесите их туда.
-//
-//
-// ПОДСКАЗКА
-// ---------
-// Если что-то не работает или непонятно, как перевести нативный
-// код на React — вернитесь к лекции. Там разбирались все
-// основные приёмы: состояние, пропсы, рендер списков, колбэки.
-//
-// Ниже — пустой каркас. Здесь можно начать писать.
+import { useMemo, useState } from 'react';
+import Header from './components/Header.jsx';
+import BookingProgress from './components/BookingProgress.jsx';
+import CalendarHeader from './components/booking/CalendarHeader.jsx';
+import CalendarGrid from './components/booking/CalendarGrid.jsx';
+import TimeSlots from './components/booking/TimeSlots.jsx';
+import BookingBottomBar from './components/booking/BookingBottomBar.jsx';
+import Footer from './components/Footer.jsx';
+import {
+  buildCalendarGrid,
+  getDateLabel,
+  getDefaultDate,
+  getFirstSelectableDay,
+  getMonthLabel,
+  getSlotsForDate,
+  startOfDay,
+  isDateSelectable,
+} from './data/date.js';
 
-function App() {
+export default function App() {
+  // Текущая дата фиксируется при первом рендере, чтобы сравнения были стабильными.
+  const [today] = useState(() => startOfDay(new Date()));
+  const [defaultDate] = useState(() => getDefaultDate(today));
+
+  // Основное состояние страницы календаря.
+  const [currentMonth, setCurrentMonth] = useState(defaultDate.getMonth());
+  const [currentYear, setCurrentYear] = useState(defaultDate.getFullYear());
+  const [selectedDay, setSelectedDay] = useState(defaultDate.getDate());
+  const [slots, setSlots] = useState(() => getSlotsForDate(defaultDate));
+  const [selectedTime, setSelectedTime] = useState(() => {
+    const initialSlots = getSlotsForDate(defaultDate);
+    const preferredSlot = initialSlots.find(
+      (slot) => slot.time === '14:30' && slot.available,
+    );
+    const firstAvailableSlot = initialSlots.find((slot) => slot.available);
+
+    return preferredSlot?.time ?? firstAvailableSlot?.time ?? null;
+  });
+  const [bookingStatus, setBookingStatus] = useState(
+    'Вы сможете проверить данные записи на следующем шаге.',
+  );
+
+  const weeks = useMemo(
+    () => buildCalendarGrid(currentYear, currentMonth),
+    [currentYear, currentMonth],
+  );
+
+  const selectedDate = useMemo(() => (
+    selectedDay === null
+      ? null
+      : new Date(currentYear, currentMonth, selectedDay)
+  ), [currentYear, currentMonth, selectedDay]);
+
+  const monthTitle = getMonthLabel(currentYear, currentMonth);
+  const selectedDateLabel = selectedDate
+    ? `Выбрана ${getDateLabel(selectedDate).replace(' · ', ', ')}`
+    : 'Дата не выбрана';
+  const slotsDateLabel = selectedDate
+    ? getDateLabel(selectedDate)
+    : 'Выберите доступную дату';
+
+  function handleDayClick(cell) {
+    if (!cell.isCurrentMonth) return;
+
+    const date = new Date(cell.year, cell.month, cell.day);
+    if (!isDateSelectable(cell.day, cell.month, cell.year, today)) return;
+
+    setCurrentMonth(cell.month);
+    setCurrentYear(cell.year);
+    setSelectedDay(cell.day);
+
+    // При смене даты предыдущее время больше не считается выбранным.
+    setSelectedTime(null);
+    setSlots(getSlotsForDate(date));
+    setBookingStatus('Выберите свободное время для этой даты.');
+  }
+
+  function handleTimeClick(time) {
+    const selectedSlot = slots.find((slot) => slot.time === time);
+    if (!selectedSlot || !selectedSlot.available || !selectedDate) return;
+
+    setSelectedTime(time);
+    setBookingStatus('Время выбрано. Проверьте детали перед следующим шагом.');
+  }
+
+  function handleMonthChange(offset) {
+    const targetDate = new Date(currentYear, currentMonth + offset, 1);
+    const targetMonth = targetDate.getMonth();
+    const targetYear = targetDate.getFullYear();
+    const firstSelectableDay = getFirstSelectableDay(targetYear, targetMonth, today);
+
+    setCurrentMonth(targetMonth);
+    setCurrentYear(targetYear);
+    setSelectedDay(firstSelectableDay);
+    setSelectedTime(null);
+
+    if (firstSelectableDay !== null) {
+      setSlots(getSlotsForDate(
+        new Date(targetYear, targetMonth, firstSelectableDay),
+      ));
+      setBookingStatus('Выберите свободное время для новой даты.');
+    } else {
+      setSlots([]);
+      setBookingStatus('В этом месяце пока нет доступных дат.');
+    }
+  }
+
+  function handleContinue() {
+    if (!selectedDate || !selectedTime) {
+      setBookingStatus('Сначала выберите дату и свободное время.');
+      return;
+    }
+
+    setBookingStatus('Дата и время выбраны. Следующий шаг — контактные данные.');
+  }
+
   return (
-    <div>
-      {/* Начните отсюда. Например, разметьте .page, добавьте шапку,
-            основную область, подвал. */}
+    <div className="app-shell">
+      <Header />
+
+      <main className="booking-page" id="top">
+        <BookingProgress />
+
+        <section className="booking-content" aria-labelledby="page-title">
+          <div className="booking-heading">
+            <p className="booking-heading__eyebrow">ВАШ ВИЗИТ В ЧЕРТА</p>
+            <h1 className="booking-heading__title" id="page-title">
+              Выберите дату и время
+            </h1>
+            <p className="booking-heading__description">
+              Запланируйте визит на удобное время.
+            </p>
+          </div>
+
+          <div className="booking-grid">
+            <section className="calendar-card" aria-labelledby="calendar-month-title">
+              <CalendarHeader
+                monthTitle={monthTitle}
+                onPrevious={() => handleMonthChange(-1)}
+                onNext={() => handleMonthChange(1)}
+              />
+
+              <CalendarGrid
+                weeks={weeks}
+                currentMonth={currentMonth}
+                selectedDay={selectedDay}
+                today={today}
+                onDayClick={handleDayClick}
+              />
+
+              <p className="calendar-card__selected-date" aria-live="polite">
+                <svg className="calendar-card__date-icon" viewBox="0 0 20 20" aria-hidden="true">
+                  <rect
+                    x="3"
+                    y="4.5"
+                    width="14"
+                    height="12"
+                    rx="2"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                  />
+                  <path
+                    d="M6.5 2.8v3.4M13.5 2.8v3.4M3.5 8h13"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span>{selectedDateLabel}</span>
+              </p>
+            </section>
+
+            <aside className="time-card" aria-labelledby="time-title">
+              <div className="time-card__heading">
+                <h2 className="time-card__title" id="time-title">
+                  Свободное время
+                </h2>
+                <p className="time-card__date">{slotsDateLabel}</p>
+              </div>
+
+              <TimeSlots
+                slots={slots}
+                selectedTime={selectedTime}
+                onTimeClick={handleTimeClick}
+              />
+
+              <p className="time-card__hint">
+                <span className="time-card__hint-dot" aria-hidden="true" />
+                Занятые слоты недоступны для выбора.
+              </p>
+            </aside>
+          </div>
+
+          <BookingBottomBar
+            selectedDate={selectedDate}
+            selectedTime={selectedTime}
+            onContinue={handleContinue}
+          />
+
+          <p className="booking-content__note" role="status" aria-live="polite">
+            {bookingStatus}
+          </p>
+        </section>
+      </main>
+
+      <Footer />
     </div>
   );
 }
-
-export default App;
