@@ -1,45 +1,72 @@
-// API-клиент. Все запросы к серверу — здесь.
-//
-// Компоненты не должны знать про fetch, URL и JSON. Они вызывают
-// функцию и получают данные или ошибку. Когда backend переедет
-// с JS-имитации на Python — правится только этот файл.
+const inFlightRequests = new Map();
+const simulatedFailures = new Set();
 
-// Общая обёртка над fetch.
-// Делает запрос, проверяет статус, парсит JSON.
-async function request(url) {
-  const response = await fetch(url);
-
-  // 2xx — всё хорошо. Иначе — кидаем ошибку с текстом от сервера.
-  if (!response.ok) {
-    let message = `HTTP error ${response.status}`;
-    try {
-      const data = await response.json();
-      if (data && data.error) message = data.error;
-    } catch (e) {
-      // Тело не JSON — оставляем базовый текст.
-    }
-    throw new Error(message);
+async function requestJson(url, simulatedFailureKey = null) {
+  if (inFlightRequests.has(url)) {
+    return inFlightRequests.get(url);
   }
 
-  return response.json();
+  const request = (async () => {
+    let response;
+
+    try {
+      response = await fetch(url);
+    } catch {
+      throw new Error('Не удалось связаться с сервером. Проверьте подключение.');
+    }
+
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error('Сервер вернул некорректный ответ.');
+    }
+
+    if (!response.ok) {
+      if (simulatedFailureKey) simulatedFailures.add(simulatedFailureKey);
+      throw new Error(data?.message || `Ошибка сервера: ${response.status}`);
+    }
+
+    return data;
+  })();
+
+  inFlightRequests.set(url, request);
+
+  try {
+    return await request;
+  } finally {
+    if (inFlightRequests.get(url) === request) {
+      inFlightRequests.delete(url);
+    }
+  }
 }
 
-// GET /api/booking/today
-// Возвращает «сегодня» по мнению сервера: { day, month, year }.
-// Месяц — 0-индексный, как в new Date().
-export async function fetchToday() {
-  return request("/api/booking/today");
+// Параметр apiError позволяет один раз проверить экран ошибки и повторный запрос.
+function shouldSimulateError(endpoint) {
+  const requestedError = new URLSearchParams(window.location.search).get('apiError');
+  const shouldFail = requestedError === endpoint || requestedError === 'all';
+
+  return shouldFail && !simulatedFailures.has(endpoint);
 }
 
-// GET /api/slots?day=&month=&year=
-// Возвращает слоты для указанной даты.
-// Формат ответа: { date: { day, month, year }, slots: [{ time, available }] }.
-//
-// date в ответе — та же дата, что пришла в запросе. Нужна,
-// чтобы понять, к какому дню относятся слоты. Если пользователь
-// быстро кликает по дням, ответы могут прийти не в том порядке —
-// по этому полю клиент поймёт, какой из них актуальный.
-export async function fetchSlots(date) {
-  const url = `/api/slots?day=${date.day}&month=${date.month}&year=${date.year}`;
-  return request(url);
+export function fetchToday() {
+  const params = new URLSearchParams();
+  const simulateError = shouldSimulateError('today');
+  if (simulateError) params.set('fail', '1');
+  const query = params.toString();
+
+  return requestJson(`/api/booking/today${query ? `?${query}` : ''}`, simulateError ? 'today' : null);
+}
+
+export function fetchSlots(date) {
+  const params = new URLSearchParams({
+    day: String(date.day),
+    month: String(date.month),
+    year: String(date.year),
+  });
+
+  const simulateError = shouldSimulateError('slots');
+  if (simulateError) params.set('fail', '1');
+
+  return requestJson(`/api/slots?${params.toString()}`, simulateError ? 'slots' : null);
 }

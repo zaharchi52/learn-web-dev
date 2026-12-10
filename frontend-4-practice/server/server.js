@@ -1,114 +1,79 @@
-// Серверный API для Vite.
-//
-// Работает как плагин Vite: перехватывает запросы к /api/* и отдаёт
-// JSON. Всё остальное пропускает дальше — чтобы Vite отдавал HTML,
-// CSS, JS и картинки.
-//
-// Когда появится настоящий backend на Python — этот файл исчезнет,
-// а клиент продолжит обращаться к тем же URL (/api/...).
-import { database } from "./database.js";
+import { getSlotsForDate, TODAY } from './database.js';
 
-// Задержка ответа, имитирует сеть.
-// 0    — отвечать мгновенно (удобно при разработке)
-// 500  — полсекунды (видно «Загрузка…»)
-// 1500 — медленно
-const DELAY_MS = 500;
+// Задержка имитирует ответ настоящего сервера и позволяет увидеть состояние загрузки.
+const DELAY_MS = 850;
 
-// Промис-обёртка для setTimeout — чтобы использовать await.
-function delay(ms) {
+function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Отправка JSON-ответа с нужным статусом и CORS-заголовками.
-function sendJson(res, status, data) {
-  res.statusCode = status;
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  res.end(JSON.stringify(data));
+function sendJson(response, statusCode, data) {
+  response.statusCode = statusCode;
+  response.setHeader('Content-Type', 'application/json; charset=utf-8');
+  response.setHeader('Cache-Control', 'no-store');
+  response.end(JSON.stringify(data));
 }
 
-export default function apiMiddleware() {
+function isValidDate({ day, month, year }) {
+  if (![day, month, year].every(Number.isInteger)) return false;
+  if (month < 0 || month > 11 || day < 1 || day > 31) return false;
+
+  const date = new Date(year, month, day);
+  return date.getFullYear() === year
+    && date.getMonth() === month
+    && date.getDate() === day;
+}
+
+export function mockApiServer() {
   return {
-    name: "api-middleware",
+    name: 'cher-ta-mock-api',
     configureServer(server) {
-      console.log("API middleware загружен");
+      server.middlewares.use(async (request, response, next) => {
+        const requestUrl = new URL(request.url ?? '/', 'http://127.0.0.1');
 
-      server.middlewares.use(async (req, res, next) => {
-        // Не /api/* — пропускаем дальше, пусть Vite обрабатывает.
-        if (!req.url.startsWith("/api/")) {
-          return next();
-        }
-
-        // CORS-preflight (OPTIONS).
-        // Браузер сначала спрашивает разрешение, и только потом
-        // шлёт настоящий запрос.
-        if (req.method === "OPTIONS") {
-          res.setHeader("Access-Control-Allow-Origin", "*");
-          res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-          res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-          res.statusCode = 204;
-          res.end();
+        if (!requestUrl.pathname.startsWith('/api/')) {
+          next();
           return;
         }
 
-        // ------------------------------------------------------------------
-        // GET /api/booking/today
-        //
-        // «Сегодня» по мнению сервера.
-        // Формат: { day, month, year }. Месяц — 0-индексный.
-        // ------------------------------------------------------------------
-        if (req.method === "GET" && req.url === "/api/booking/today") {
-          await delay(DELAY_MS);
-          return sendJson(res, 200, database.today);
+        if (request.method !== 'GET') {
+          sendJson(response, 405, { message: 'Метод не поддерживается.' });
+          return;
         }
 
-        // ------------------------------------------------------------------
-        // GET /api/slots?day=&month=&year=
-        //
-        // Слоты на указанную дату.
-        // day   — число месяца (1–31).
-        // month — месяц, 0-индексный (0 = январь, 9 = октябрь).
-        // year  — год (2026).
-        //
-        // Возвращаем объект с двумя полями:
-        //   date  — та же дата, что пришла в запросе.
-        //           Нужна клиенту, чтобы понять, к какому дню
-        //           относятся слоты. Если пользователь быстро
-        //           кликает по дням, ответы могут прийти
-        //           не в том порядке — по этому полю клиент
-        //           поймёт, какой из них актуальный.
-        //   slots — массив слотов [{ time, available }].
-        // ------------------------------------------------------------------
-        const slotsMatch = req.url.match(/^\/api\/slots/);
-        if (req.method === "GET" && slotsMatch) {
-          await delay(DELAY_MS);
-          const url = new URL(req.url, "http://localhost");
-          const day = parseInt(url.searchParams.get("day"));
-          const month = parseInt(url.searchParams.get("month"));
-          const year = parseInt(url.searchParams.get("year"));
+        await wait(DELAY_MS);
 
-          // Проверяем, что дата пришла полностью.
-          if (isNaN(day) || isNaN(month) || isNaN(year)) {
-            return sendJson(res, 400, {
-              error: "Нужны параметры day, month, year",
-            });
+        // Ошибку можно включить через ?fail=1 — удобно проверять UI-состояние error.
+        if (requestUrl.searchParams.get('fail') === '1') {
+          sendJson(response, 500, { message: 'Не удалось получить данные. Попробуйте ещё раз.' });
+          return;
+        }
+
+        if (requestUrl.pathname === '/api/booking/today') {
+          sendJson(response, 200, TODAY);
+          return;
+        }
+
+        if (requestUrl.pathname === '/api/slots') {
+          const date = {
+            day: Number(requestUrl.searchParams.get('day')),
+            month: Number(requestUrl.searchParams.get('month')),
+            year: Number(requestUrl.searchParams.get('year')),
+          };
+
+          if (!isValidDate(date)) {
+            sendJson(response, 400, { message: 'Передана некорректная дата.' });
+            return;
           }
 
-          // Имитация: чётный день — один набор, нечётный — другой.
-          // Клиент этой логики не видит.
-          const isEven = day % 2 === 0;
-          const slots = isEven ? database.slotsEvenDay : database.slotsOddDay;
-
-          return sendJson(res, 200, {
-            date: { day, month, year },
-            slots,
+          sendJson(response, 200, {
+            date,
+            slots: getSlotsForDate(date),
           });
+          return;
         }
 
-        // Всё остальное — 404.
-        return sendJson(res, 404, { error: `Не найдено: ${req.url}` });
+        sendJson(response, 404, { message: 'Эндпоинт не найден.' });
       });
     },
   };
